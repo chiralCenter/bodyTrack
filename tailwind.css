@@ -1,0 +1,30 @@
+@import "tailwindcss" source(none);
+@source "./index.html";
+@source "./app.js";
+
+@theme {
+  --color-brand: #17654f;
+}
+
+@layer base {
+  h2 { @apply mb-3 text-[1.12rem] font-bold; }
+  section, form {
+    @apply mb-3.5 rounded-[20px] border border-[#dbe6df] bg-white p-4.5;
+  }
+  label { @apply block font-[650]; }
+  input:not([type=checkbox]):not([hidden]), select {
+    @apply mt-1 mb-3.5 block min-h-11 w-full min-w-0 rounded-[10px] border border-[#a4b9af] bg-[#f8faf9] px-2.5 py-2;
+  }
+  input[type=checkbox] { @apply size-5.5 accent-brand; }
+  fieldset { @apply mb-4 min-w-0; }
+  legend { @apply font-[750]; }
+  small { @apply text-[#47665e]; }
+  button {
+    @apply min-h-11 cursor-pointer rounded-xl bg-[#e4efe9] px-3 py-2 font-[720] hover:bg-[#d6e7df];
+  }
+  li button { @apply mt-1.5 w-full text-left; }
+}
+
+@layer components {
+  .check { @apply flex min-h-[46px] items-center gap-[9px] border-b border-[#e5eee8]; }
+}

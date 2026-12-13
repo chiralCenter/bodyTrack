@@ -4,32 +4,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#edf3ef">
 <title>이레네오 건강체크</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#edf3ef;color:#173a32;font:16px/1.5 system-ui,-apple-system,sans-serif}
-main{max-width:560px;margin:auto;padding:26px 16px max(24px,env(safe-area-inset-bottom))}
-h1{font-size:clamp(1.65rem,7vw,2.2rem);letter-spacing:-.06em;margin:0 0 18px}
-h2{font-size:1.12rem;margin:0 0 12px}
-section,form{background:white;border:1px solid #dbe6df;border-radius:20px;padding:18px;margin-bottom:14px}
-label{display:block;font-weight:650}
-input,select,button{font:inherit;color:inherit;min-height:44px}
-input:not([type=checkbox]),select{display:block;width:100%;min-width:0;border:1px solid #a4b9af;border-radius:10px;background:#f8faf9;padding:8px 10px;margin:4px 0 14px}
-input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:#17654f}
-.check{display:flex;align-items:center;gap:9px;min-height:46px;border-bottom:1px solid #e5eee8}
-fieldset{margin:0 0 16px;padding:0;border:0;min-width:0}
-legend{font-weight:750;padding:0}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:9px}
-small{color:#47665e}
-button{background:#e4efe9;border:0;border-radius:12px;padding:8px 12px;cursor:pointer;font-weight:720}
-.primary{width:100%;background:#17654f;color:white}
-#message{min-height:1.5em;margin:8px 0 0}
-canvas{display:block;width:100%;height:205px}
-canvas[hidden]{display:none}
-ol{padding:0;list-style:none;margin:0}
-li button{width:100%;text-align:left;margin-top:6px}
-</style>
-<main>
-<h1>이레네오 건강체크</h1>
+<link rel="stylesheet" href="style.css">
+<script defer src="chart.js"></script>
+<script defer src="app.js"></script>
+<body class="bg-[#edf3ef] text-[#173a32]">
+<main class="mx-auto max-w-[560px] px-4 pt-[26px] pb-[max(24px,env(safe-area-inset-bottom))]">
+<h1 class="mb-4.5 text-[clamp(1.65rem,7vw,2.2rem)] font-bold tracking-[-0.06em]">이레네오 건강체크</h1>
 <form id="record">
 <h2>하루 기록</h2>
 <label>날짜<input id="date" type="date" required></label>
@@ -43,193 +23,31 @@ li button{width:100%;text-align:left;margin-top:6px}
 <fieldset>
 <legend>주사 기록</legend>
 <label class="check"><input id="injected" type="checkbox">주사 맞음</label>
-<div class="grid">
+<div class="mt-[9px] grid grid-cols-2 gap-2.5">
 <label>약 이름<select id="drug"><option>위고비</option><option>마운자로</option></select></label>
 <label>실제 용량 (mg)<select id="dose"></select></label>
 </div>
 </fieldset>
-<button class="primary">저장</button>
-<p id="message" role="status"></p>
+<button class="w-full bg-brand text-white hover:bg-[#12503f]">저장</button>
+<p class="mt-2 min-h-[1.5em]" id="message" role="status"></p>
 </form>
-<section><h2>체중 변화</h2><p id="trend"></p><canvas id="chart" role="img" hidden></canvas></section>
-<section><h2>최근 기록</h2><p id="empty">저장된 기록이 없습니다.</p><ol id="history"></ol></section>
-<section><h2>CSV 백업</h2><p><small>기록은 이 브라우저에 저장됩니다.</small></p>
-<div class="grid"><button id="export">CSV 저장</button><button id="restore">CSV 복원</button></div>
+<section>
+<h2>체중 변화</h2>
+<p id="trend"></p>
+<canvas class="h-[205px] w-full" id="chart" role="img" hidden></canvas>
+</section>
+<section>
+<h2>최근 기록</h2>
+<p id="empty">저장된 기록이 없습니다.</p>
+<ol id="history"></ol>
+</section>
+<section>
+<h2>CSV 백업</h2>
+<p><small>기록은 이 브라우저에 저장됩니다.</small></p>
+<div class="mt-[9px] grid grid-cols-2 gap-2.5"><button id="export">CSV 저장</button><button id="restore">CSV 복원</button></div>
 <input id="file" type="file" accept=".csv,text/csv" hidden>
 <p id="backupStatus" role="status"></p>
 </section>
 </main>
-<script>
-const get = id => document.getElementById(id);
-const key = 'bodyTrack.records.v1';
-const doses = {'위고비':['0.25','0.5','1','1.7','2.4'], '마운자로':['2.5','5','7.5','10','12.5','15']};
-const checks = ['pressure','panic','hair','injected'];
-const headers = ['날짜','체중_kg','혈압약','공황장애약','탈모약','주사','주사약','용량_mg'];
-const today = new Date();
-const localDate = [today.getFullYear(), String(today.getMonth()+1).padStart(2,'0'), String(today.getDate()).padStart(2,'0')].join('-');
-let records = {};
-try {
-  records = JSON.parse(localStorage.getItem(key) || '{}');
-} catch {
-  get('message').textContent = '저장된 기록을 읽지 못했습니다. CSV 백업을 확인해 주세요.';
-}
-
-function setDoses(value = '') {
-  get('dose').replaceChildren(new Option('선택', ''), ...doses[get('drug').value].map(d => new Option(d, d)));
-  get('dose').value = value;
-}
-
-function loadDay() {
-  const item = records[get('date').value];
-  get('weight').value = item?.weight ?? '';
-  for (const check of checks) get(check).checked = Boolean(item?.[check]);
-  get('drug').value = item?.drug || '위고비';
-  setDoses(item?.dose);
-  updateInjection();
-  get('message').textContent = item ? '저장된 기록을 불러왔습니다.' : '';
-}
-
-function updateInjection() {
-  get('dose').disabled = !get('injected').checked;
-  get('dose').required = get('injected').checked;
-}
-
-function commit(next) {
-  localStorage.setItem(key, JSON.stringify(next));
-  records = next;
-}
-
-function render() {
-  const sorted = Object.entries(records).sort(([a],[b]) => a.localeCompare(b));
-  const weights = sorted.filter(([,item]) => item.weight !== null);
-  get('empty').hidden = sorted.length > 0;
-  get('history').replaceChildren(...sorted.slice(-14).reverse().map(([date,item]) => {
-    const li = document.createElement('li');
-    const button = document.createElement('button');
-    const summary = [item.weight === null ? '' : item.weight + ' kg', item.injected ? item.drug + ' ' + item.dose + ' mg' : ''].filter(Boolean);
-    button.textContent = [date,...summary].join(' · ');
-    button.onclick = () => {
-      get('date').value = date;
-      loadDay();
-      get('record').scrollIntoView();
-    };
-    li.append(button);
-    return li;
-  }));
-  get('chart').hidden = !weights.length;
-  get('trend').textContent = weights.length ? '최근 체중 ' + weights.at(-1)[1].weight + ' kg · ' + weights.length + '건' : '체중을 저장하면 그래프가 표시됩니다.';
-  if (weights.length) draw(weights);
-}
-
-function draw(weights) {
-  const canvas = get('chart');
-  const width = canvas.clientWidth, height = canvas.clientHeight, ratio = window.devicePixelRatio || 1;
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
-  canvas.setAttribute('aria-label', weights.map(([day,item]) => day + ' ' + item.weight + ' kg').join(', '));
-  const ctx = canvas.getContext('2d');
-  ctx.scale(ratio,ratio);
-  ctx.font = '12px system-ui';
-  const values = weights.map(([,item]) => item.weight);
-  const low = Math.min(...values)-0.5, high = Math.max(...values)+0.5;
-  const first = Date.parse(weights[0][0]), last = Date.parse(weights.at(-1)[0]);
-  const points = weights.map(([day,item]) => [
-    first === last ? (width+44)/2 : 44+(width-54)*(Date.parse(day)-first)/(last-first),
-    12+(height-44)*(high-item.weight)/(high-low)
-  ]);
-  for(let i=0;i<4;i++) {
-    const y=12+(height-44)*i/3;
-    ctx.fillStyle='#47665e';
-    ctx.fillText((high-(high-low)*i/3).toFixed(1),0,y+4);
-    ctx.strokeStyle='#dbe6df';
-    ctx.beginPath();ctx.moveTo(44,y);ctx.lineTo(width-10,y);ctx.stroke();
-  }
-  ctx.strokeStyle='#17654f';
-  ctx.lineWidth=2.5;
-  ctx.beginPath();
-  points.forEach(([x,y],i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
-  ctx.stroke();
-  ctx.fillStyle='#17654f';
-  for(const [x,y] of points){ctx.beginPath();ctx.arc(x,y,3.5,0,Math.PI*2);ctx.fill();}
-  ctx.fillText(weights[0][0].slice(5),44,height-8);
-  if(first!==last){ctx.textAlign='right';ctx.fillText(weights.at(-1)[0].slice(5),width-10,height-8);}
-}
-
-get('record').onsubmit = event => {
-  event.preventDefault();
-  const item = {weight:get('weight').value === '' ? null : get('weight').valueAsNumber};
-  for(const check of checks) item[check] = get(check).checked;
-  item.drug = item.injected ? get('drug').value : '';
-  item.dose = item.injected ? get('dose').value : '';
-  try {
-    commit({...records,[get('date').value]:item});
-    render();
-    get('message').textContent = '저장했습니다.';
-  } catch {
-    get('message').textContent = '저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.';
-  }
-};
-
-get('export').onclick = () => {
-  const rows = Object.entries(records).sort(([a],[b]) => a.localeCompare(b)).map(([day,item]) =>
-    [day,item.weight ?? '',...checks.map(check => Number(item[check])),item.drug,item.dose].join(','));
-  const url = URL.createObjectURL(new Blob(['\uFEFF' + [headers.join(','),...rows].join('\r\n')], {type:'text/csv;charset=utf-8'}));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'bodyTrack-' + localDate + '.csv';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url),3000);
-};
-
-function parseBackup(csv) {
-  const [header,...lines] = csv.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/);
-  if (header !== headers.join(',') || !lines.length) throw Error('이 앱에서 저장한 기록이 담긴 CSV를 선택해 주세요.');
-  const imported = {};
-  for(const [index,line] of lines.entries()){
-    const parts=line.split(',');
-    const [day,w,p,a,h,i,drug,dose]=parts;
-    const time=Date.parse(day);
-    const validDay=/^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(time) && new Date(time).toISOString().slice(0,10)===day;
-    const validWeight=w==='' || (/^\d+(\.\d)?$/.test(w) && Number.isFinite(Number(w)) && Number(w)>0);
-    const validDose=i==='1' ? Object.hasOwn(doses,drug) && doses[drug].includes(dose) : drug==='' && dose==='';
-    if(parts.length!==headers.length || !validDay || !validWeight || ![p,a,h,i].every(value=>value==='0'||value==='1') || !validDose || Object.hasOwn(imported,day)){
-      throw Error((index+2)+'번째 줄의 기록을 확인해 주세요.');
-    }
-    imported[day]={weight:w===''?null:Number(w),pressure:p==='1',panic:a==='1',hair:h==='1',injected:i==='1',drug,dose};
-  }
-  return imported;
-}
-
-get('restore').onclick = () => get('file').click();
-get('file').onchange = async () => {
-  const file=get('file').files[0];
-  if(!file) return;
-  const status=get('backupStatus');
-  try {
-    const imported=parseBackup(await file.text());
-    const days=Object.keys(imported);
-    const overlap=days.filter(day=>Object.hasOwn(records,day)).length;
-    if(overlap && !confirm('같은 날짜 '+overlap+'건을 CSV 기록으로 바꿀까요?')) {
-      status.textContent='복원을 취소했습니다.';
-      return;
-    }
-    commit({...records,...imported});
-    loadDay();
-    render();
-    status.textContent=days.length+'건을 복원했습니다.';
-  } catch(error) {
-    status.textContent=error.message || 'CSV를 복원하지 못했습니다.';
-  } finally {
-    get('file').value='';
-  }
-};
-
-get('date').value=localDate;
-get('date').onchange=loadDay;
-get('drug').onchange=()=>setDoses();
-get('injected').onchange=updateInjection;
-window.addEventListener('resize',render);
-loadDay();
-render();
-</script>
+</body>
 </html>
