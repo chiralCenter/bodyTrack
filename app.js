@@ -12,8 +12,12 @@ try {
   get('message').textContent = '저장된 기록을 읽지 못했습니다. CSV 백업을 확인해 주세요.';
 }
 
+function doseLabel(value) {
+  return (value === '1' ? '1.0' : value) + ' mg';
+}
+
 function setDoses(value = '') {
-  get('dose').replaceChildren(new Option('선택', ''), ...doses[get('drug').value].map(d => new Option(d, d)));
+  get('dose').replaceChildren(new Option('선택', ''), ...doses[get('drug').value].map(d => new Option(doseLabel(d), d)));
   get('dose').value = value;
 }
 
@@ -28,7 +32,8 @@ function loadDay() {
 }
 
 function updateInjection() {
-  get('dose').disabled = !get('injected').checked;
+  get('injectionFields').hidden = !get('injected').checked;
+  get('drug').disabled = get('dose').disabled = !get('injected').checked;
   get('dose').required = get('injected').checked;
 }
 
@@ -44,7 +49,11 @@ function render() {
   get('history').replaceChildren(...sorted.slice(-14).reverse().map(([date,item]) => {
     const li = document.createElement('li');
     const button = document.createElement('button');
-    const summary = [item.weight === null ? '' : item.weight + ' kg', item.injected ? item.drug + ' ' + item.dose + ' mg' : ''].filter(Boolean);
+    const summary = [
+      item.weight === null ? '' : item.weight + ' kg',
+      item.pressure && '혈압약', item.panic && '공황장애약', item.hair && '탈모약',
+      item.injected && (item.drug + ' ' + doseLabel(item.dose))
+    ].filter(Boolean);
     button.textContent = [date,...summary].join(' · ');
     button.onclick = () => {
       get('date').value = date;
